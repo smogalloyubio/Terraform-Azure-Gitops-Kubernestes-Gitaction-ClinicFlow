@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # Relational Database Instance
+  db:
+    image: postgres:15-alpine
+    container_name: clinicflow-db
+    environment:
+      POSTGRES_DB: clinicflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: clinicpass
+    ports:
+      - "5400:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clinicflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Patient Demographics Microservice
+  patient-service:
+    build:
+      context: ./patient-service
+      dockerfile: Dockerfile
+    container_name: clinicflow-patient-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/clinicflow
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=clinicpass
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Doctor Roster Microservice
+  doctor-service:
+    build:
+      context: ./doctor-service
+      dockerfile: Dockerfile
+    container_name: clinicflow-doctor-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/clinicflow
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=clinicpass
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Appointment Orchestrator Microservice
+  appointment-service:
+    build:
+      context: ./appointment-service
+      dockerfile: Dockerfile
+    container_name: clinicflow-appointment-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/clinicflow
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=clinicpass
+      - SERVICES_PATIENT-URL=http://patient-service:8081/api/patients
+      - SERVICES_DOCTOR-URL=http://doctor-service:8082/api/doctors
+      - SERVICES_NOTIFICATION-URL=http://notification-service:8084/api/notifications
+    depends_on:
+      db:
+        condition: service_healthy
+      patient-service:
+        condition: service_started
+      doctor-service:
+        condition: service_started
+
+  # Notification Dispatcher Microservice
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: clinicflow-notification-service
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/clinicflow
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=clinicpass
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Vite React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: clinicflow-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - appointment-service
+      - patient-service
+      - doctor-service
+      - notification-service
+
+volumes:
+  postgres_data:

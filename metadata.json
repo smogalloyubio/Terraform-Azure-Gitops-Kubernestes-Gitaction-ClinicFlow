@@ -1,0 +1,6 @@
+{
+  "name": "ClinicFlow",
+  "description": "ClinicFlow is a professional healthcare management platform styled as a modern microservices application.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
